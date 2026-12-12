@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
+from reportlab.lib.units import mm
 from reportlab.platypus import (
     BaseDocTemplate, PageTemplate, Frame, NextPageTemplate,
     Paragraph, Spacer, Table, TableStyle, PageBreak
@@ -431,30 +432,31 @@ def generate_combined_pdf(rec, sort_mode="shumoku_co"):
     story.append(Spacer(1, 3))
 
     # 3. 仕上寸法 / 仕様 / 納期・揃日 / 台割（構成）ブロック
-    # 台割構成（右側に配置）
+    # 台割構成（右側に配置：数値が無くても高さ6mmで7行の枠を確保）
     kousei_data = [[Paragraph("台割（構成）", st_lbl), Paragraph("頁×台", st_lbl)]]
-    if kousei_rows:
-        for kr in kousei_rows[:7]:
-            pt_txt = f"{kr['頁']}p × {kr['台']}台" if kr["台"] else f"{kr['頁']}p"
-            kousei_data.append([Paragraph(esc(kr["種目"]), st_val), Paragraph(esc(pt_txt), st_val_r)])
-    else:
-        kousei_data.append([Paragraph("　", st_val), Paragraph("", st_val)])
-    while len(kousei_data) < 6:
-        kousei_data.append([Paragraph("　", st_val), Paragraph("", st_val)])
+    display_kousei = kousei_rows[:7]
+    for kr in display_kousei:
+        pt_txt = f"{kr['頁']}p × {kr['台']}台" if kr["台"] else f"{kr['頁']}p"
+        kousei_data.append([Paragraph(esc(kr["種目"]), st_val), Paragraph(esc(pt_txt), st_val_r)])
+    while len(kousei_data) < 8:  # ヘッダー1行 + データ7行 = 8行
+        kousei_data.append([Paragraph("", st_val), Paragraph("", st_val)])
 
-    t_kousei = Table(kousei_data, colWidths=[95, 65])
+    # ヘッダー16pt + データ7行 × 6mm(17.01pt) = 約135pt
+    kousei_row_heights = [16] + [6 * mm] * 7
+    t_kousei = Table(kousei_data, colWidths=[95, 65], rowHeights=kousei_row_heights)
     t_kousei.setStyle(TableStyle([
         ("BOX", (0, 0), (-1, -1), 0.8, DARK_LINE),
         ("INNERGRID", (0, 0), (-1, -1), 0.4, colors.grey),
         ("BACKGROUND", (0, 0), (-1, 0), BG_SUB),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), 1.5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5),
+        ("TOPPADDING", (0, 0), (-1, -1), 1),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
         ("LEFTPADDING", (0, 0), (-1, -1), 3),
         ("RIGHTPADDING", (0, 0), (-1, -1), 3),
     ]))
 
-    # 左側（寸法・仕様・日程）
+    # 左側（寸法・仕様・日程：右側の台割構成表の高さと綺麗に揃える）
+    left_spec_row_heights = [33.5, 33.5, 34.0, 34.0]
     t_left_spec = Table(
         [
             [
@@ -482,7 +484,8 @@ def generate_combined_pdf(rec, sort_mode="shumoku_co"):
                 "", "",
             ],
         ],
-        colWidths=[32, 42, 68, 42, 68, 42, 96]
+        colWidths=[32, 42, 68, 42, 68, 42, 96],
+        rowHeights=left_spec_row_heights
     )
     t_left_spec.setStyle(TableStyle([
         ("BOX", (0, 0), (-1, -1), 0.8, DARK_LINE),
@@ -495,8 +498,8 @@ def generate_combined_pdf(rec, sort_mode="shumoku_co"):
         ("SPAN", (0, 2), (0, 3)),
         ("SPAN", (4, 3), (6, 3)),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), 2.5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
+        ("TOPPADDING", (0, 0), (-1, -1), 2),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
         ("LEFTPADDING", (0, 0), (-1, -1), 3),
         ("RIGHTPADDING", (0, 0), (-1, -1), 3),
     ]))
@@ -512,7 +515,7 @@ def generate_combined_pdf(rec, sort_mode="shumoku_co"):
     story.append(mid_wrapper)
     story.append(Spacer(1, 3))
 
-    # 4. 包装・梱包・ラベル・備考・特記事項ブロック
+    # 4. 包装・梱包・ラベル・備考・特記事項ブロック（特記事項は高さ18mm）
     kessoku_formula = f"1駒 {esc(koma_busuu)}部 × {esc(koma_suu)}駒 × {esc(retsu_suu)}列 = {esc(kessoku_busuu)}部"
     plt_formula = f"{esc(plt_bu)}部 × {esc(plt_men)}面 × {esc(plt_dan)}段 = {esc(plt_total)}部 / パレット"
 
@@ -539,7 +542,8 @@ def generate_combined_pdf(rec, sort_mode="shumoku_co"):
                 "", "",
             ],
         ],
-        colWidths=[32, 52, 195, 52, 224]
+        colWidths=[32, 52, 195, 52, 224],
+        rowHeights=[None, None, None, 18 * mm]
     )
     pack_tbl.setStyle(TableStyle([
         ("BOX", (0, 0), (-1, -1), 0.8, DARK_LINE),
@@ -550,9 +554,13 @@ def generate_combined_pdf(rec, sort_mode="shumoku_co"):
         ("SPAN", (0, 0), (0, 1)),
         ("SPAN", (0, 2), (0, 3)),
         ("SPAN", (2, 3), (4, 3)),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), 2.5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
+        ("VALIGN", (0, 0), (-1, 2), "MIDDLE"),
+        ("VALIGN", (1, 3), (1, 3), "MIDDLE"),
+        ("VALIGN", (2, 3), (4, 3), "TOP"),
+        ("TOPPADDING", (0, 0), (-1, 2), 2.5),
+        ("BOTTOMPADDING", (0, 0), (-1, 2), 2.5),
+        ("TOPPADDING", (2, 3), (4, 3), 4),
+        ("BOTTOMPADDING", (2, 3), (4, 3), 4),
         ("LEFTPADDING", (0, 0), (-1, -1), 3),
         ("RIGHTPADDING", (0, 0), (-1, -1), 3),
     ]))
@@ -589,7 +597,7 @@ def generate_combined_pdf(rec, sort_mode="shumoku_co"):
                 Paragraph(esc(mr["備考"]), st_tbl_l),
             ])
     else:
-        for idx in range(1, 11):
+        for idx in range(1, 9):
             meisai_table_data.append([
                 Paragraph(str(idx), st_tbl_c),
                 "", "", "", "", "", "", "", "", ""
@@ -612,7 +620,7 @@ def generate_combined_pdf(rec, sort_mode="shumoku_co"):
     story.append(t_meisai)
     story.append(Spacer(1, 5))
 
-    # 6. 仕様書末尾フッター枠（最終ページ末尾に出力：完成数 / 予備 / メーター / 記入 / 検印 / 株式会社ジーブック）
+    # 6. 仕様書末尾フッター枠（手書きデータ領域は高さ12mm）
     spec_footer_tbl = Table(
         [
             [
@@ -624,12 +632,12 @@ def generate_combined_pdf(rec, sort_mode="shumoku_co"):
                 Paragraph("検印", st_lbl),
             ],
             [
-                Paragraph("<br/>　", st_val),
-                Paragraph("<br/>　", st_val),
-                Paragraph("<br/>　", st_val),
-                Paragraph("<br/>　", st_val),
-                Paragraph("<br/>　", st_val),
-                Paragraph("<br/>　", st_val),
+                Paragraph("", st_val),
+                Paragraph("", st_val),
+                Paragraph("", st_val),
+                Paragraph("", st_val),
+                Paragraph("", st_val),
+                Paragraph("", st_val),
             ],
             [
                 Paragraph("<b>株式会社 ジーブック</b>　　電話: 049-259-9701　Fax: 049-259-9885",
@@ -637,15 +645,17 @@ def generate_combined_pdf(rec, sort_mode="shumoku_co"):
                 "", "", "", "", ""
             ]
         ],
-        colWidths=[95, 75, 125, 120, 70, 70]
+        colWidths=[95, 75, 125, 120, 70, 70],
+        rowHeights=[None, 12 * mm, None]
     )
     spec_footer_tbl.setStyle(TableStyle([
         ("BOX", (0, 0), (-1, 1), 0.9, DARK_LINE),
         ("INNERGRID", (0, 0), (-1, 1), 0.5, DARK_LINE),
         ("BACKGROUND", (0, 0), (-1, 0), BG_SUB),
         ("SPAN", (0, 2), (-1, 2)),
-        ("TOPPADDING", (0, 0), (-1, 1), 2.5),
-        ("BOTTOMPADDING", (0, 0), (-1, 1), 2.5),
+        ("VALIGN", (0, 0), (-1, 1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, 0), 2.5),
+        ("BOTTOMPADDING", (0, 0), (-1, 0), 2.5),
         ("TOPPADDING", (0, 2), (-1, 2), 4),
     ]))
     story.append(spec_footer_tbl)
@@ -696,15 +706,15 @@ def generate_combined_pdf(rec, sort_mode="shumoku_co"):
         ("BACKGROUND", (0, 0), (0, -1), BG_SUB),
         ("BACKGROUND", (2, 0), (2, -1), BG_SUB),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), 3.5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
+        ("TOPPADDING", (0, 0), (-1, -1), 3.2),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3.2),
         ("LEFTPADDING", (0, 0), (-1, -1), 4),
         ("RIGHTPADDING", (0, 0), (-1, -1), 4),
     ]))
     story.append(h_tbl1)
     story.append(Spacer(1, 4))
 
-    # 表2：仕様書と製品とのチェック（抽出データ＋確認チェックボックス）
+    # 表2：仕様書と製品とのチェック（特記事項は高さを+7mm拡張）
     h_tbl2 = Table(
         [
             [Paragraph("<b>仕様書と製品とのチェック</b>", st_lbl_l), "", "", "", "", ""],
@@ -733,7 +743,8 @@ def generate_combined_pdf(rec, sort_mode="shumoku_co"):
                 "",
             ],
         ],
-        colWidths=[58, 145, 24, 52, 252, 24]
+        colWidths=[58, 145, 24, 52, 252, 24],
+        rowHeights=[None, None, None, 13 * mm]  # 通常約6mm + 7mm = 13mm
     )
     h_tbl2.setStyle(TableStyle([
         ("BOX", (0, 0), (-1, -1), 1.0, DARK_LINE),
@@ -744,18 +755,23 @@ def generate_combined_pdf(rec, sort_mode="shumoku_co"):
         ("SPAN", (0, 0), (-1, 0)),
         ("SPAN", (4, 2), (5, 2)),
         ("SPAN", (4, 3), (5, 3)),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), 3),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ("VALIGN", (0, 0), (-1, 2), "MIDDLE"),
+        ("VALIGN", (0, 3), (3, 3), "MIDDLE"),
+        ("VALIGN", (4, 3), (5, 3), "TOP"),
+        ("TOPPADDING", (0, 0), (-1, 2), 2.8),
+        ("BOTTOMPADDING", (0, 0), (-1, 2), 2.8),
+        ("TOPPADDING", (4, 3), (5, 3), 3.5),
+        ("BOTTOMPADDING", (4, 3), (5, 3), 3.5),
         ("LEFTPADDING", (0, 0), (-1, -1), 4),
         ("RIGHTPADDING", (0, 0), (-1, -1), 4),
     ]))
     story.append(h_tbl2)
     story.append(Spacer(1, 5))
 
-    # 表3（ここから下は工場での手書き用枠組み）：丁合 / バインダー / 三方断裁
+    # 表3（ここから下は工場での手書き用枠組み）：単位が「部」のところは右寄せ
     st_hw = ParagraphStyle("HW", fontName=font_reg, fontSize=7.2, leading=9.5, alignment=0)
     st_hw_c = ParagraphStyle("HWC", fontName=font_reg, fontSize=7.2, leading=9.5, alignment=1)
+    st_hw_r = ParagraphStyle("HWR", fontName=font_reg, fontSize=7.2, leading=9.5, alignment=2)
 
     h_tbl3 = Table(
         [
@@ -777,12 +793,12 @@ def generate_combined_pdf(rec, sort_mode="shumoku_co"):
             [
                 Paragraph("厚みレベル確認", st_hw), Paragraph("OK ・ NG", st_hw_c),
                 Paragraph("最軽量値", st_hw), Paragraph("　　　g   ☐小", st_hw),
-                Paragraph("切替本廃棄数", st_hw), Paragraph("　　　　　部", st_hw),
+                Paragraph("切替本廃棄数", st_hw), Paragraph("部", st_hw_r),
             ],
             [
                 Paragraph("メーター", st_hw), Paragraph("", st_hw),
                 Paragraph("引っ張り強度", st_hw), Paragraph("　　kg (500g/cm) 基準値　　kg", st_hw),
-                Paragraph("検品数", st_hw), Paragraph("　　　　　部", st_hw),
+                Paragraph("検品数", st_hw), Paragraph("部", st_hw_r),
             ],
             [
                 Paragraph("担当者", st_hw), Paragraph("", st_hw),
@@ -805,10 +821,10 @@ def generate_combined_pdf(rec, sort_mode="shumoku_co"):
         ("SPAN", (2, 0), (3, 0)),
         ("SPAN", (4, 0), (5, 0)),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), 3.2),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3.2),
+        ("TOPPADDING", (0, 0), (-1, -1), 3.0),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3.0),
         ("LEFTPADDING", (0, 0), (-1, -1), 3),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
     ]))
     story.append(h_tbl3)
     story.append(Spacer(1, 5))
@@ -835,56 +851,56 @@ def generate_combined_pdf(rec, sort_mode="shumoku_co"):
         ("SPAN", (0, 3), (0, 4)),
         ("SPAN", (0, 5), (0, 6)),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), 3),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ("TOPPADDING", (0, 0), (-1, -1), 2.8),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2.8),
         ("LEFTPADDING", (0, 0), (-1, -1), 4),
         ("RIGHTPADDING", (0, 0), (-1, -1), 4),
     ]))
     story.append(h_tbl4)
     story.append(Spacer(1, 5))
 
-    # 表5：検品者・包装者・断裁前不良・不良内訳・検品数集計・確認印（手書き枠）
+    # 表5：検品者・包装者・断裁前不良・不良内訳・検品数集計・確認印（単位「部」はすべて右寄せ）
     h_tbl5 = Table(
         [
             [
                 Paragraph("検品者", st_lbl), Paragraph("", st_hw),
                 Paragraph("時間", st_lbl), Paragraph("", st_hw),
                 Paragraph("包装者", st_lbl), Paragraph("", st_hw),
-                Paragraph("梱包単位", st_lbl), Paragraph("　　　　部", st_hw_c),
+                Paragraph("梱包単位", st_lbl), Paragraph("部", st_hw_r),
             ],
             [
                 Paragraph("<b>断裁前不良</b>", st_lbl), "", "", "", "", "",
                 Paragraph("<b>備考欄（不良時の対応等）</b>", st_lbl), "",
             ],
             [
-                Paragraph("増落丁", st_hw), Paragraph("　　部", st_hw_c), Paragraph("　　部", st_hw_c),
-                Paragraph("　　部", st_hw_c), Paragraph("　　部", st_hw_c), Paragraph("　　部", st_hw_c),
+                Paragraph("増落丁", st_hw), Paragraph("部", st_hw_r), Paragraph("部", st_hw_r),
+                Paragraph("部", st_hw_r), Paragraph("部", st_hw_r), Paragraph("部", st_hw_r),
                 "", "",
             ],
             [
-                Paragraph("測長", st_hw), Paragraph("　　部", st_hw_c), Paragraph("　　部", st_hw_c),
-                Paragraph("　　部", st_hw_c), Paragraph("　　部", st_hw_c), Paragraph("　　部", st_hw_c),
+                Paragraph("測長", st_hw), Paragraph("部", st_hw_r), Paragraph("部", st_hw_r),
+                Paragraph("部", st_hw_r), Paragraph("部", st_hw_r), Paragraph("部", st_hw_r),
                 "", "",
             ],
             [
-                Paragraph("停止", st_hw), Paragraph("　　部", st_hw_c), Paragraph("　　部", st_hw_c),
-                Paragraph("　　部", st_hw_c), Paragraph("　　部", st_hw_c), Paragraph("　　部", st_hw_c),
+                Paragraph("停止", st_hw), Paragraph("部", st_hw_r), Paragraph("部", st_hw_r),
+                Paragraph("部", st_hw_r), Paragraph("部", st_hw_r), Paragraph("部", st_hw_r),
                 "", "",
             ],
             [
-                Paragraph("その他", st_hw), Paragraph("　　部", st_hw_c), Paragraph("　　部", st_hw_c),
-                Paragraph("　　部", st_hw_c), Paragraph("　　部", st_hw_c), Paragraph("　　部", st_hw_c),
+                Paragraph("その他", st_hw), Paragraph("部", st_hw_r), Paragraph("部", st_hw_r),
+                Paragraph("部", st_hw_r), Paragraph("部", st_hw_r), Paragraph("部", st_hw_r),
                 "", "",
             ],
             [
-                Paragraph("<b>不良内訳</b>", st_lbl), Paragraph("汚れ", st_hw), Paragraph("　　部", st_hw_c),
-                Paragraph("折れ込み", st_hw), Paragraph("　　部", st_hw_c), Paragraph("その他", st_hw),
-                Paragraph("　　部", st_hw_c), "",
+                Paragraph("<b>不良内訳</b>", st_lbl), Paragraph("汚れ", st_hw), Paragraph("部", st_hw_r),
+                Paragraph("折れ込み", st_hw), Paragraph("部", st_hw_r), Paragraph("その他", st_hw),
+                Paragraph("部", st_hw_r), "",
             ],
             [
-                "", Paragraph("キズ", st_hw), Paragraph("　　部", st_hw_c),
-                Paragraph("シワ", st_hw), Paragraph("　　部", st_hw_c), Paragraph("<b>不良合計</b>", st_lbl),
-                Paragraph("　　部", st_hw_c), "",
+                "", Paragraph("キズ", st_hw), Paragraph("部", st_hw_r),
+                Paragraph("シワ", st_hw), Paragraph("部", st_hw_r), Paragraph("<b>不良合計</b>", st_lbl),
+                Paragraph("部", st_hw_r), "",
             ],
             [
                 Paragraph("検品数 a", st_lbl), Paragraph("良品数 b", st_lbl),
@@ -893,8 +909,8 @@ def generate_combined_pdf(rec, sort_mode="shumoku_co"):
                 Paragraph("記入者", st_lbl), Paragraph("確認者", st_lbl), Paragraph("検印", st_lbl),
             ],
             [
-                Paragraph("<br/>　　　部", st_hw_c), Paragraph("<br/>　　　部", st_hw_c),
-                Paragraph("<br/>　　　部", st_hw_c), Paragraph("<br/>　　　部", st_hw_c),
+                Paragraph("<br/>部", st_hw_r), Paragraph("<br/>部", st_hw_r),
+                Paragraph("<br/>部", st_hw_r), Paragraph("<br/>部", st_hw_r),
                 Paragraph("", st_hw_c),
                 Paragraph("<br/>　", st_hw_c), Paragraph("<br/>　", st_hw_c), Paragraph("<br/>　", st_hw_c),
             ],
@@ -918,10 +934,10 @@ def generate_combined_pdf(rec, sort_mode="shumoku_co"):
         ("SPAN", (6, 6), (7, 6)),
         ("SPAN", (6, 7), (7, 7)),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), 3),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ("TOPPADDING", (0, 0), (-1, -1), 2.8),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2.8),
         ("LEFTPADDING", (0, 0), (-1, -1), 3),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
     ]))
     story.append(h_tbl5)
 
